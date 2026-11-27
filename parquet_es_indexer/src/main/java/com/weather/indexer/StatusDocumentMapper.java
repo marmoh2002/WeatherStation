@@ -11,6 +11,7 @@ import com.weather.model.StatusMessage;
 
 public class StatusDocumentMapper {
     private static final Logger logger = LogManager.getLogger(StatusDocumentMapper.class);
+
     public String docId(StatusMessage msg) {
         logger.info("Mapping document ID for message: {}", msg);
         return msg.getStationId() + "_" + msg.getSNo();
@@ -24,7 +25,7 @@ public class StatusDocumentMapper {
         doc.put("s_no", msg.getSNo());
         doc.put("status", msg.getStatus() != null ? msg.getStatus().toString() : "RECEIVED");
         doc.put("battery_status", msg.getBatteryStatus());
-        
+
         doc.put("status_timestamp", msg.getStatusTimestamp());
 
         // ISO-8601 string — Kibana needs this for the time picker

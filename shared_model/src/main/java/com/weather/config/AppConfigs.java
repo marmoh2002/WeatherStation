@@ -1,5 +1,7 @@
 package com.weather.config;
 
+import java.nio.file.Paths;
+
 public class AppConfigs {
 
     // producer
@@ -151,6 +153,10 @@ public class AppConfigs {
         return path;
     }
 
+    /**
+     * @deprecated Unused in runtime wiring; use {@link #getParquetFlushIntervalSecs()} instead.
+     */
+    @Deprecated
     public static int getParquetFlushIntervalMins() {
         String interval = System.getenv("PARQUET_FLUSH_INTERVAL_MINS");
         try {
@@ -224,10 +230,155 @@ public class AppConfigs {
         long def = 3;
         String interval = System.getenv("COMPACTION_INTERVAL_MINS");
         try {
-            return interval != null ? Long.parseLong(interval) : def; // default to compact every 5 minutes
+            return interval != null ? Long.parseLong(interval) : def; // default to compact every 3 minutes
         } catch (NumberFormatException e) {
-            System.err.println("Invalid COMPACTION_INTERVAL_MINS value, using default: 5");
+            System.err.println("Invalid COMPACTION_INTERVAL_MINS value, using default: 3");
             return def;
+        }
+    }
+
+    // Benchmark, durability, and observability configuration
+
+    public static String getProducerMode() {
+        String mode = System.getenv("PRODUCER_MODE");
+        return (mode == null || mode.isBlank()) ? "demo" : mode.trim().toLowerCase();
+    }
+
+    public static int getBurstRatePerSec() {
+        return parseIntEnv(System.getenv("BURST_RATE_PER_SEC"), "BURST_RATE_PER_SEC", 1000, 1);
+    }
+
+    public static int getBurstStationCount() {
+        return parseIntEnv(System.getenv("BURST_STATION_COUNT"), "BURST_STATION_COUNT", 1000, 1);
+    }
+
+    public static int getBurstDurationSecs() {
+        return parseIntEnv(System.getenv("BURST_DURATION_SECS"), "BURST_DURATION_SECS", 60, 1);
+    }
+
+    public static double getBurstDropRate() {
+        return parseDoubleEnv(System.getenv("BURST_DROP_RATE"), "BURST_DROP_RATE", 0.0, 0.0, 1.0);
+    }
+
+    public static long getBurstStationIdStart() {
+        return parseLongEnv(System.getenv("BURST_STATION_ID_START"), "BURST_STATION_ID_START", 1L, 0L);
+    }
+
+    public static int getStreamThreads() {
+        return parseIntEnv(System.getenv("KAFKA_STREAM_THREADS"), "KAFKA_STREAM_THREADS", 1, 1);
+    }
+
+    public static int getKafkaMaxPollRecords() {
+        return parseIntEnv(System.getenv("KAFKA_MAX_POLL_RECORDS"), "KAFKA_MAX_POLL_RECORDS", 250, 1);
+    }
+
+    public static FsyncMode getBitCaskFsyncMode() {
+        return FsyncMode.fromString(System.getenv("BITCASK_FSYNC_MODE"));
+    }
+
+    public static int getParquetFlushWorkers() {
+        return parseIntEnv(System.getenv("PARQUET_FLUSH_WORKERS"), "PARQUET_FLUSH_WORKERS", 2, 1);
+    }
+
+    public static int getParquetFlushQueueCapacity() {
+        return parseIntEnv(System.getenv("PARQUET_FLUSH_QUEUE_CAPACITY"), "PARQUET_FLUSH_QUEUE_CAPACITY", 4, 1);
+    }
+
+    public static int getParquetRowGroupSizeBytes() {
+        return parseIntEnv(System.getenv("PARQUET_ROW_GROUP_SIZE_BYTES"), "PARQUET_ROW_GROUP_SIZE_BYTES", 1048576, 1024);
+    }
+
+    public static int getParquetPageSizeBytes() {
+        return parseIntEnv(System.getenv("PARQUET_PAGE_SIZE_BYTES"), "PARQUET_PAGE_SIZE_BYTES", 65536, 1024);
+    }
+
+    public static boolean isMetricsEnabled() {
+        return Boolean.parseBoolean(System.getenv("METRICS_ENABLED"));
+    }
+
+    public static int getMetricsPort() {
+        return parseIntEnv(System.getenv("METRICS_PORT"), "METRICS_PORT", 9090, 1);
+    }
+
+    public static BitCaskConfig toBitCaskConfig() {
+        return new BitCaskConfig(
+                Paths.get(getStoreDirectory()),
+                getMaxSegmentSize(),
+                getDiskFlushThreshold(),
+                getHintFlushThreshold(),
+                getCompactionInterval(),
+                getBitCaskFsyncMode());
+    }
+
+    public static ParquetArchiverConfig toParquetArchiverConfig() {
+        return new ParquetArchiverConfig(
+                getParquetOutputBasePath(),
+                getParquetBatchSize(),
+                getParquetFlushIntervalSecs(),
+                getParquetFlushWorkers(),
+                getParquetFlushQueueCapacity(),
+                getParquetRowGroupSizeBytes(),
+                getParquetPageSizeBytes());
+    }
+
+    public static ProducerBurstConfig toProducerBurstConfig() {
+        return new ProducerBurstConfig(
+                getProducerMode(),
+                getBurstRatePerSec(),
+                getBurstStationCount(),
+                getBurstDurationSecs(),
+                getBurstDropRate(),
+                getBurstStationIdStart());
+    }
+
+    public static int parseIntEnv(String raw, String name, int defaultValue, int minValue) {
+        if (raw == null || raw.isBlank()) {
+            return defaultValue;
+        }
+        try {
+            int parsed = Integer.parseInt(raw.trim());
+            if (parsed < minValue) {
+                System.err.println("Invalid " + name + " value '" + raw + "' (< " + minValue + "), using default: " + defaultValue);
+                return defaultValue;
+            }
+            return parsed;
+        } catch (NumberFormatException e) {
+            System.err.println("Invalid " + name + " value '" + raw + "', using default: " + defaultValue);
+            return defaultValue;
+        }
+    }
+
+    public static long parseLongEnv(String raw, String name, long defaultValue, long minValue) {
+        if (raw == null || raw.isBlank()) {
+            return defaultValue;
+        }
+        try {
+            long parsed = Long.parseLong(raw.trim());
+            if (parsed < minValue) {
+                System.err.println("Invalid " + name + " value '" + raw + "' (< " + minValue + "), using default: " + defaultValue);
+                return defaultValue;
+            }
+            return parsed;
+        } catch (NumberFormatException e) {
+            System.err.println("Invalid " + name + " value '" + raw + "', using default: " + defaultValue);
+            return defaultValue;
+        }
+    }
+
+    public static double parseDoubleEnv(String raw, String name, double defaultValue, double minValue, double maxValue) {
+        if (raw == null || raw.isBlank()) {
+            return defaultValue;
+        }
+        try {
+            double parsed = Double.parseDouble(raw.trim());
+            if (Double.isNaN(parsed) || parsed < minValue || parsed > maxValue) {
+                System.err.println("Invalid " + name + " value '" + raw + "' (outside [" + minValue + ", " + maxValue + "]), using default: " + defaultValue);
+                return defaultValue;
+            }
+            return parsed;
+        } catch (NumberFormatException e) {
+            System.err.println("Invalid " + name + " value '" + raw + "', using default: " + defaultValue);
+            return defaultValue;
         }
     }
 
