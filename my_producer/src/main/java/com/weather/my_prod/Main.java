@@ -1,35 +1,43 @@
 package com.weather.my_prod;
 
+import com.weather.config.AppConfigs;
+import com.weather.config.ProducerBurstConfig;
+import com.weather.model.StatusMessage;
+import java.util.UUID;
 import org.apache.kafka.clients.producer.KafkaProducer;
-
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-
-import com.weather.model.StatusMessage;
 
 public class Main {
     private static final Logger logger = LogManager.getLogger(Main.class);
 
-    public static void main(String[] args) throws InterruptedException {
-        KafkaProducer<Long, StatusMessage> producer = Producer.createProducer();
-        ProducerLoop producerLoop = new ProducerLoop(producer);
+    public static void main(String[] args) {
+        ProducerBurstConfig burstConfig = AppConfigs.toProducerBurstConfig();
+        String clientId = burstConfig.isBurstMode()
+                ? AppConfigs.getProducerApplicationID() + "-burst-" + UUID.randomUUID().toString().substring(0, 8)
+                : AppConfigs.getProducerApplicationID();
 
-        // ── Keep the app alive ───────────────────────────────────────────────
-        // we run until the JVM is killed
-        // (e.g. docker stop), then clean up gracefully
+        KafkaProducer<Long, StatusMessage> producer = Producer.createProducer(clientId, burstConfig.isBurstMode());
+        ProducerLoop producerLoop = new ProducerLoop(producer, burstConfig);
+
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             logger.info("Shutdown signal received — Closing producer (calling producerLoop.stop())...");
             producerLoop.stop();
         }));
-        logger.info("Starting producer loop...");
+
+        logger.info("Starting producer loop in mode={}...", burstConfig.mode());
         producerLoop.run();
-        // We catch the InterruptedException just in case something tries to wake the
-        // main thread up.
+
+        if (burstConfig.isBurstMode()) {
+            producerLoop.stop();
+            return;
+        }
+
         try {
             Thread.currentThread().join();
         } catch (InterruptedException e) {
             logger.error("Main thread was interrupted.", e);
+            Thread.currentThread().interrupt();
         }
-
     }
 }

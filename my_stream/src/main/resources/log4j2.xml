@@ -40,7 +40,7 @@
         </Logger>
 
         <!-- Your application code — DEBUG in dev, INFO in prod -->
-        <Logger name="com.my_stream" level="DEBUG" additivity="false">
+        <Logger name="com.weather.my_stream" level="INFO" additivity="false">
             <AppenderRef ref="ConsoleAppender"/>
             <AppenderRef ref="FileAppender"/>
         </Logger>

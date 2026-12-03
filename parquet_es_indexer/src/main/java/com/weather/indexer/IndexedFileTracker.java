@@ -20,10 +20,11 @@ public class IndexedFileTracker {
 
     private static final Logger logger = LogManager.getLogger(IndexedFileTracker.class);
     private final Path stateFile;
-    private final Map<String, LedgerEntry> indexedEntries = new HashMap<>();
 
     public record LedgerEntry(long modifiedTimeMs, String sha256) {
     }
+
+    private final Map<String, LedgerEntry> indexedEntries = new HashMap<>();
 
     public IndexedFileTracker(String stateFilePath) throws IOException {
         logger.info("Creating IndexedFileTracker at path: {}", stateFilePath);
